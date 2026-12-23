@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as td:
     (root/"game/other.rpy").write_text('label other:\n    "Other chapter"\n',encoding="utf-8")
     for name in ("lan smile guitar.png","lan smile 中文.png"):
         Image.new("RGBA",(800,1200),(150,90,180,160)).save(folder/name)
-    bridge=Bridge();bridge.live_write=False;bridge._dialog=lambda kind,**kw:str(root) if kind=="FOLDER" else None
+    bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge.live_write=False;bridge._dialog=lambda kind,**kw:str(root) if kind=="FOLDER" else None
     fail=True;thumb_calls=[]
     def dispatch(op,d):
         global fail
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as td:
         errors=[];native=[];page.on("pageerror",lambda e:errors.append(str(e)));page.on("dialog",lambda d:(native.append(d.message),d.dismiss()))
         page.expose_function("pythonDispatch",dispatch)
         html=html_page().replace("<script>",'<script>window.pywebview={api:{dispatch:(op,d)=>window.pythonDispatch(op,d)}};</script><script>',1)
-        page.set_content(html);page.wait_for_function("!document.body.classList.contains('busy')")
+        page.set_content(html);page.wait_for_function("booted && !document.body.classList.contains('busy')")
         page.locator("#libraryOpen").click();page.wait_for_selector(".dialogue-row.active")
         page.locator(".asset-folder").click()
         page.wait_for_function("document.querySelectorAll('.asset-thumb.failed').length===2")

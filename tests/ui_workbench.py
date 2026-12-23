@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as td:
     for i in range(2000):(images/f"bg_{i:04}.png").write_bytes(raw)
     (images/"gui").mkdir();(images/"gui/button.png").write_bytes(raw)
     sdk=tmp/"sdk";sdk.mkdir();(sdk/"renpy.exe").write_bytes(b"fixture")
-    bridge=Bridge();bridge.live_write=False;folders=iter([str(root),str(sdk)])
+    bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge.live_write=False;folders=iter([str(root),str(sdk)])
     bridge._dialog=lambda kind,**kw:next(folders) if kind=="FOLDER" else None
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=shutil.which("chromium"),headless=True,args=["--no-sandbox"])
@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as td:
           try{return await window.pythonDispatch(op,d);}finally{if(op==="thumbnail")window.thumbConcurrent--;}
         }}};</script>'''
         html=html_page().replace("<script>",shim+"<script>",1)
-        page.set_content(html);page.wait_for_function("!document.body.classList.contains('busy')")
+        page.set_content(html);page.wait_for_function("booted && !document.body.classList.contains('busy')")
         page.locator("#libraryOpen").click();page.wait_for_selector(".dialogue-row.active")
         assert "2000 素材" in page.locator("#assetCount").inner_text()
         initial=page.locator(".asset-card").count()
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as td:
         page.wait_for_function("!document.body.classList.contains('busy') && document.getElementById('saveBtn').disabled")
         assert "pause 0.5" in (root/"game/script.rpy").read_text()
         page.locator("#homeBtn").click();page.wait_for_selector("[data-recent]")
-        bridge=Bridge();bridge.live_write=False;page.close();page=browser.new_page(viewport={"width":1440,"height":900});page.set_default_timeout(8000)
+        bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge.live_write=False;page.close();page=browser.new_page(viewport={"width":1440,"height":900});page.set_default_timeout(8000)
         page.on("pageerror",lambda e:errors.append(str(e)));page.on("dialog",lambda d:(native.append(d.message),d.dismiss()))
         page.expose_function("pythonDispatch",dispatch);page.set_content(html)
         page.wait_for_selector("[data-recent]");page.locator("[data-recent]").click();page.wait_for_selector(".dialogue-row.active")

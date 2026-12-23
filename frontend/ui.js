@@ -1,6 +1,11 @@
+/* studio-ui-revision: 0.3.12 */
 
 "use strict";
-const $=id=>document.getElementById(id);
+const $=id=>{
+  const el=document.getElementById(id);
+  if(!el&&!["atlEditor","previewATL","toggleManual"].includes(id))window.__studioStartup?.record("缺少界面元素 #"+id);
+  return el;
+};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const paths={save:'<path d="M4 3h13l3 3v15H4zM8 3v7h8V3M8 21v-7h8v7"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',check:'<path d="m5 12 4 4 10-10"/>',play:'<path d="m7 4 14 8-14 8z"/>',
 logo:'<path d="M4 18V6l8 5 8-5v12l-8-5z"/><path d="M12 11v2"/>',

@@ -23,14 +23,14 @@ label start:
     for name,src in [("lan happy.png","alice_happy.png"),("lan happy2.png","alice_normal.png"),("lan happy guitar.png","alice_happy.png")]:
         shutil.copyfile(demo/src,folder/name)
     shutil.copyfile(demo/"classroom.png",root/"game/images/bg classroom.png")
-    bridge=Bridge();bridge.live_write=False;bridge._dialog=lambda kind,**kw:str(root) if kind=="FOLDER" else None
+    bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge.live_write=False;bridge._dialog=lambda kind,**kw:str(root) if kind=="FOLDER" else None
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=shutil.which("chromium"),headless=True,args=["--no-sandbox"])
         page=browser.new_page(viewport={"width":1440,"height":1000});page.set_default_timeout(8000)
         errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
         page.expose_function("pythonDispatch",lambda op,d:bridge.dispatch(op,d))
         html=html_page().replace("<script>",'<script>window.pywebview={api:{dispatch:(op,d)=>window.pythonDispatch(op,d)}};</script><script>',1)
-        page.set_content(html);page.wait_for_function("!document.body.classList.contains('busy')")
+        page.set_content(html);page.wait_for_function("booted && !document.body.classList.contains('busy')")
         page.locator("#libraryOpen").click();page.wait_for_selector(".dialogue-row.active")
         assert "lan happy · 逐渐显示" in page.locator("#dialogueList").inner_text()
         assert "lan happy2 · 逐渐显示（0.8秒）" in page.locator("#dialogueList").inner_text()

@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as td:
         (game/f"chapter{i:02}.rpy").write_text(f'label chapter{i}:\n    scene expression "images/bg_000.png"\n    e happy @ -sad "Dialogue {i}" (what_color="#fff")\n    "Narration {i}"\n    return\n',encoding="utf-8")
     raw=(studio.ROOT/"demo/game/images/classroom.png").read_bytes()
     for i in range(231):(images/f"bg_{i:03}.png").write_bytes(raw)
-    bridge=Bridge();bridge.live_write=False
+    bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge.live_write=False
     folders=iter([str(project),str(sdk)])
     bridge._dialog=lambda kind,**kw: next(folders) if kind=="FOLDER" else None
     with sync_playwright() as p:
@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as td:
         page.on("dialog",lambda d:d.accept())
         page.expose_function("pythonDispatch",lambda op,d:bridge.dispatch(op,d))
         page.set_content(html_page().replace("<script>",'<script>window.pywebview={api:{dispatch:(op,d)=>window.pythonDispatch(op,d)}};</script><script>',1))
-        page.wait_for_function("!document.body.classList.contains('busy')")
+        page.wait_for_function("booted && !document.body.classList.contains('busy')")
         page.locator("#libraryOpen").click()
         page.wait_for_selector(".dialogue-row.active")
         page.wait_for_function("document.querySelector('#projectTitle').textContent==='Large Sample'")

@@ -38,6 +38,8 @@ class WorkbenchTests(unittest.TestCase):
             b=studio.Bridge();b.window=Mock()
             self.assertTrue(b.request_close())
             b.dispatch("boot")
+            self.assertTrue(b.request_close()) # Empty library has no game edits.
+            b.project=Project(studio.ROOT/"demo",True)
             self.assertFalse(b.request_close())
             for _ in range(100):
                 if b.window.evaluate_js.called:break

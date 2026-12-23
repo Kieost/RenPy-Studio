@@ -1,3 +1,4 @@
+/* studio-ui-revision: 0.3.12 */
 /* Static Screen Language preview. Never evaluates project Python or actions. */
 let screenModel=null,screenModelEpoch=-1,screenLoad=null,screenPreviewToken=0,sayRenderToken=0;
 const SCREEN_LABELS={main_menu:"主菜单",preferences:"设置",save:"存档",load:"读档",say:"对话框",history:"历史记录",about:"关于",help:"帮助",quick_menu:"快捷菜单",navigation:"导航",game_menu:"游戏菜单",file_slots:"存档槽",choice:"选项",confirm:"确认窗口"};

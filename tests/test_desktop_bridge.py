@@ -45,7 +45,7 @@ class DesktopBridgeTests(unittest.TestCase):
             self.assertEqual(list(inspect.signature(dispatch).parameters), ["op", "data"])
             result = dispatch("boot", {})
             self.assertTrue(result["ok"], result)
-            self.assertEqual(result["data"]["version"], "0.3.7")
+            self.assertEqual(result["data"]["version"], "0.3.12")
             self.assertNotIn("project",result["data"])
             self.assertEqual(result["data"]["recent"],[])
             self.assertFalse(dispatch("unknown_operation", {})["ok"])

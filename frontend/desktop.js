@@ -1,10 +1,15 @@
+/* studio-ui-revision: 0.3.12 */
 /* Desktop bridge: the UI never writes files or starts processes directly. */
 let busy=false,sdkPath="",jobTimer=null,sourceToken=0,recentProjects=[],workspaceTimer=null,workspacePending=null,workspaceWrite=Promise.resolve();
-async function rpc(op,data={}){
-  if(!window.pywebview?.api)throw new Error("请通过 studio.py 或 RenPyStudio.exe 启动桌面程序。");
-  const res=await window.pywebview.api.dispatch(op,data);
-  if(!res?.ok)throw new Error(res?.error||"后端操作失败");
-  return res.data;
+async function rpc(op,data={},timeout=0){
+  if(typeof window.pywebview?.api?.dispatch!=="function")throw new Error("本地 Python 接口尚未就绪");
+  let timer;
+  try{
+    const pending=Promise.resolve(window.pywebview.api.dispatch(op,data));
+    const res=timeout?await Promise.race([pending,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(op+"：本地接口响应超时")),timeout);})]):await pending;
+    if(!res?.ok)throw new Error(res?.error||"后端操作失败");
+    return res.data;
+  }finally{clearTimeout(timer);}
 }
 async function ensureAsset(a){
   if(a.url)return a.url;
@@ -21,7 +26,7 @@ async function ensureAsset(a){
 }
 function diagnosticReport(){
   const d=project.diagnostics||{},rows=totalRows();
-  const lines=["Ren'Py Studio Desktop 0.3.7 · 导入诊断",
+  const lines=["Ren'Py Studio Desktop 0.3.12 · 导入诊断",
     `工程：${project.name}`,`脚本：${project.files.length} · 对话：${rows} · 图片：${d.images??0} · 音频：${d.audio??0}`,
     `RPA 归档：${d.archives?.length??0} · RPYC：${d.compiled??0} · 无法读取的脚本：${d.unreadable?.length??0}`,""];
   lines.push("素材预览：",thumbDiagnosticReport(),"");
@@ -108,6 +113,7 @@ async function canLeave(){
 }
 let closingRequested=false;
 window.requestStudioClose=async()=>{
+  if(typeof booted!=="undefined"&&!booted){try{await rpc("close");}catch(e){toast(e.message,"error");}return;}
   if(closingRequested)return;
   if(busy){toast("当前操作尚未完成，请稍后退出。");return;}
   closingRequested=true;
@@ -229,10 +235,14 @@ function applyConfig(c){
   $("hideNonstory").checked=hideNonstory;$("sdkLocation").textContent=sdkPath||"尚未设置";
   $("sdkBtn").title=sdkPath?"设置 · SDK: "+sdkPath:"设置";
   renderLibrary();
+  // The core configuration is already applied. An optional update UI error
+  // cannot interrupt project opening or configuration rendering.
+  try{if(typeof applyUpdateConfig==="function")applyUpdateConfig(c);}
+  catch(e){window.__studioStartup?.record("更新模块："+e.message);toast("更新模块暂不可用，编辑器可正常使用。","error");}
 }
 function renderLibrary(){
   $("recentCount").textContent=`${recentProjects.length} 个工程`;
-  $("recentProjects").innerHTML=recentProjects.length?recentProjects.map((p,i)=>`<article class="recent-card"><button class="recent-open" data-recent="${i}" title="${esc(p.root)}"><div class="recent-icon">${icon("folder")}</div><div class="grow" style="min-width:0"><div class="recent-name ellipsis">${esc(p.name||p.root)}</div><div class="recent-path">${esc(p.root)}</div><div class="recent-meta">${Number(p.scripts)||0} 个脚本 · ${Number(p.dialogues)||0} 句 · ${Number(p.assets)||0} 个素材<br>最近打开 ${esc((p.opened||"").replace("T"," ").slice(0,16))}</div></div></button><button class="icon ghost recent-remove" data-forget="${i}" title="仅从工程库移除">${icon("x")}</button></article>`).join(""):'<div class="library-empty"><strong>还没有最近工程</strong><br>点击「打开工程」添加你的 Ren’Py 游戏。<br>之后可直接从这里继续编辑。</div>';
+  $("recentProjects").innerHTML=recentProjects.length?recentProjects.map((p,i)=>`<article class="recent-card"><button class="recent-open" data-recent="${i}" title="${esc(p.root)}"><div class="recent-icon">${icon("folder")}</div><div class="grow" style="min-width:0"><div class="recent-name ellipsis">${esc(p.name||p.root)}</div><div class="recent-path">${esc(p.root)}</div><div class="recent-meta">${Number(p.scripts)||0} 个脚本 · ${Number(p.dialogues)||0} 句 · ${Number(p.assets)||0} 个素材<br>最近打开 ${esc(String(p.opened||"").replace("T"," ").slice(0,16))}</div></div></button><button class="icon ghost recent-remove" data-forget="${i}" title="仅从工程库移除">${icon("x")}</button></article>`).join(""):'<div class="library-empty"><strong>还没有最近工程</strong><br>点击「打开工程」添加你的 Ren’Py 游戏。<br>之后可直接从这里继续编辑。</div>';
   $("recentProjects").querySelectorAll("[data-recent]").forEach(b=>b.onclick=()=>openProject(recentProjects[+b.dataset.recent].root));
   $("recentProjects").querySelectorAll("[data-forget]").forEach(b=>b.onclick=()=>action(async()=>{
     const p=recentProjects[+b.dataset.forget];if(!(await askConfirmation("移除工程记录","仅从最近工程列表移除「"+(p.name||p.root)+"」？不会删除任何游戏文件。","移除",true)))return;
@@ -240,19 +250,25 @@ function renderLibrary(){
   }));
 }
 async function openProject(root=null){
+  if(!booted){await ensureStudioReady();if(!booted)return;}
   if(busy||!(await canLeave()))return;
+  let opened=false;
   await action(async()=>{
     await flushWorkspace();await flushLayout();
     const result=await rpc(typeof root==="string"?"open_recent":"open",typeof root==="string"?{root}:{});
     if(result){
-      applyConfig(result.config);await resetProject(result.project,result.workspace);
+      applyConfig(result.config);await resetProject(result.project,result.workspace);opened=true;
       if(!totalRows())showDiagnostics();else toast("已打开本地工程","success");
     }
   });
+  if(opened)maybeStartWorkspaceGuide();
 }
 async function openDemo(){
+  if(!booted){await ensureStudioReady();if(!booted)return;}
   if(busy||!(await canLeave()))return;
-  await action(async()=>{await flushWorkspace();await resetProject(await rpc("demo"));if(currentFile()?.parsed.rows[1])selectRow(currentFile().parsed.rows[1].id);});
+  let opened=false;
+  await action(async()=>{await flushWorkspace();await resetProject(await rpc("demo"));if(currentFile()?.parsed.rows[1])selectRow(currentFile().parsed.rows[1].id);opened=true;});
+  if(opened)maybeStartWorkspaceGuide();
 }
 async function returnLibrary(){
   if(busy||!(await canLeave()))return;
@@ -324,7 +340,7 @@ $("importFolderBtn").onclick=()=>openProject();
 $("libraryOpen").onclick=()=>openProject();
 $("libraryDemo").onclick=openDemo;
 $("homeBtn").onclick=returnLibrary;
-function openSettings(){$("liveWriteToggle").checked=liveWrite;$("hideNonstory").checked=hideNonstory;$("sdkLocation").textContent=sdkPath||"尚未设置";$("settingsDialog").showModal();}
+async function openSettings(){if(!booted){await ensureStudioReady();if(!booted)return;}$("liveWriteToggle").checked=liveWrite;$("hideNonstory").checked=hideNonstory;$("sdkLocation").textContent=sdkPath||"尚未设置";$("settingsDialog").showModal();}
 $("librarySettings").onclick=$("sdkBtn").onclick=openSettings;
 $("closeSettings").onclick=$("okSettings").onclick=()=>$("settingsDialog").close();
 $("chooseSdkBtn").onclick=()=>action(chooseSDK);
@@ -398,10 +414,3 @@ document.addEventListener("keydown",e=>{
   if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement?.tagName))return;
   if(k==="z"){e.preventDefault();e.shiftKey?redo():undo();}if(k==="y"){e.preventDefault();redo();}
 });
-let booted=false;
-async function boot(){
-  if(booted)return;booted=true;
-  await action(async()=>{applyConfig(await rpc("boot"));});
-}
-window.addEventListener("pywebviewready",boot);
-if(window.pywebview?.api)boot();

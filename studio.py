@@ -5,10 +5,12 @@ from datetime import datetime
 from pathlib import Path
 from project import Project, atomic_write
 from screen_preview import scan_screens
+from updater import Updater, OFFICIAL_REPOSITORY, apply_update
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get("LOCALAPPDATA",str(Path.home()/".local/share")))/"RenPyStudio"
-VERSION="0.3.7"
+VERSION="0.3.12"
+FRONTEND_REVISION="0.3.12"
 
 def read_settings():
     try:
@@ -19,8 +21,44 @@ def read_settings():
 def path_key(path):
     return os.path.normcase(os.path.normpath(str(path)))
 
+def startup_log(message):
+    # Best-effort local diagnostics; no network and no project content.
+    try:
+        DATA.mkdir(parents=True,exist_ok=True)
+        path=DATA/"startup-diagnostics.log"
+        if path.exists() and path.stat().st_size>128*1024:
+            path.unlink()
+        with path.open("a",encoding="utf-8") as f:
+            f.write(datetime.now().isoformat(timespec="seconds")+" ["+VERSION+"] "+str(message).replace("\n"," ")[:1500]+"\n")
+    except OSError:
+        pass
+
+class FrontendVersionError(RuntimeError):
+    """A mixed installation must fail explicitly before running any JS."""
+
 def page():
-    return (ROOT/"frontend/index.html").read_text("utf-8").replace("/*STYLE*/",(ROOT/"frontend/style.css").read_text("utf-8")).replace("/*SCRIPT*/","\n".join((ROOT/"frontend"/f).read_text("utf-8") for f in ("ui.js","story_preview.js","onboarding.js","desktop.js","screen_preview.js")))
+    # The UI is a compatibility set, not a collection of independent patches.
+    # A version marker permits normal source editing while rejecting stale
+    # assets from older releases. read_text normalizes Windows line endings.
+    names=("startup_guard.js","ui.js","story_preview.js","onboarding.js","desktop.js","screen_preview.js","updates.js","startup.js")
+    files={}
+    invalid=[]
+    marker="studio-ui-revision: "+FRONTEND_REVISION
+    for name in ("index.html","style.css",*names):
+        try:
+            text=(ROOT/"frontend"/name).read_text("utf-8-sig")
+        except (OSError,UnicodeError):
+            invalid.append(name+" (missing or unreadable)")
+            continue
+        if marker+(" -->" if name.endswith(".html") else " */") not in text[:160]:
+            invalid.append(name+" (version mismatch)")
+        files[name]=text
+    if invalid:
+        message="前端文件版本不一致，无法安全启动。请关闭软件并使用完整覆盖包更新软件目录。不要删除游戏工程或本地设置。\n"+", ".join(invalid)
+        startup_log(message)
+        raise FrontendVersionError(message)
+    scripts="\n".join("<script>"+files[name]+"</script>" for name in names)
+    return files["index.html"].replace("/*STYLE*/",files["style.css"]).replace("<script>/*SCRIPT*/</script>",scripts)
 
 class Bridge:
     def __init__(self):
@@ -38,10 +76,28 @@ class Bridge:
         self.hide_nonstory=self.settings.get("hideNonstory",True) is not False
         self.live_write=self.settings.get("liveWrite",True) is not False
         self.guide_seen=self.settings.get("guideSeen") is True
+        self.workspace_guide_seen=self.settings.get("workspaceGuideSeen") is True
         raw=self.settings.get("recent",[])
         self.recent=[r for r in raw if isinstance(r,dict) and isinstance(r.get("root"),str) and r["root"]] if isinstance(raw,list) else []
         self.recent=self.recent[:40]
+        for r in self.recent:
+            for key in ("name","opened"):
+                if not isinstance(r.get(key),str):r[key]=""
         self.demo_dir=None;self.job=None
+        self.preview_cache=None
+        self.update_lock=threading.RLock()
+        # Ignore repository overrides from all older versions.
+        self.settings.pop("updateRepository",None)
+        self.updater=None
+        self.auto_check_updates=self.settings.get("autoCheckUpdates",True) is not False
+        self.auto_download_updates=self.settings.get("autoDownloadUpdates",False) is True
+    def _get_updater(self):
+        with self.update_lock:
+            if self.updater is None:
+                self.updater=Updater(DATA,VERSION,OFFICIAL_REPOSITORY)
+            return self.updater
+    def _update_repository(self):
+        return OFFICIAL_REPOSITORY
     @staticmethod
     def _clean_layout(value):
         defaults=dict(left=210,right=300,files=160,preview=550)
@@ -54,7 +110,7 @@ class Bridge:
     def request_close(self):
         # pywebview's closing event is synchronous. Cancel it first, then ask
         # the frontend on a worker thread; an approved close bypasses the hook.
-        if self.close_approved or not self.frontend_ready:return True
+        if self.close_approved or not self.frontend_ready or self.project is None:return True
         def ask():
             try:self.window.evaluate_js("window.requestStudioClose && window.requestStudioClose(); void 0;")
             except Exception:pass
@@ -69,7 +125,7 @@ class Bridge:
         threading.Thread(target=destroy,daemon=True).start()
         return True
     def _persist(self):
-        self.settings.update(sdk=self.sdk,hideNonstory=self.hide_nonstory,liveWrite=self.live_write,guideSeen=self.guide_seen,recent=self.recent,layout=self.layout)
+        self.settings.update(sdk=self.sdk,hideNonstory=self.hide_nonstory,liveWrite=self.live_write,guideSeen=self.guide_seen,workspaceGuideSeen=self.workspace_guide_seen,autoCheckUpdates=self.auto_check_updates,autoDownloadUpdates=self.auto_download_updates,recent=self.recent,layout=self.layout)
         DATA.mkdir(parents=True,exist_ok=True)
         atomic_write(DATA/"settings.json",json.dumps(self.settings,ensure_ascii=False,indent=2).encode("utf-8"))
     @staticmethod
@@ -81,7 +137,7 @@ class Bridge:
         except (ImportError,OSError) as e:
             return dict(ok=False,error="Pillow 图片库缺失或无法加载，请关闭程序后运行 setup.bat。"+str(e))
     def _config(self):
-        return dict(preview=self._preview_info(),sdk=self.sdk,hideNonstory=self.hide_nonstory,liveWrite=self.live_write,guideSeen=self.guide_seen,recent=self.recent,version=VERSION,layout=self.layout)
+        return dict(preview=self.preview_cache,sdk=self.sdk,hideNonstory=self.hide_nonstory,liveWrite=self.live_write,guideSeen=self.guide_seen,workspaceGuideSeen=self.workspace_guide_seen,updateRepository=self._update_repository(),autoCheckUpdates=self.auto_check_updates,autoDownloadUpdates=self.auto_download_updates,recent=self.recent,version=VERSION,layout=self.layout)
     def _record(self,p):
         key=path_key(p.root)
         previous=next((r for r in self.recent if path_key(r["root"])==key),{})
@@ -111,6 +167,15 @@ class Bridge:
     def dispatch(self,op,data=None):
         """One explicit, allowlisted bridge; never evaluates arbitrary Python."""
         try:
+            if op=="preview_info":
+                # Importing native image codecs is not part of the boot RPC
+                # and does not hold the project lock.
+                self.preview_cache=self._preview_info()
+                return {"ok":True,"data":self.preview_cache}
+            if op in ("update_status","update_check","update_download","update_cancel"):
+                u=self._get_updater()
+                method={"update_status":u.status,"update_check":u.check,"update_download":u.download,"update_cancel":u.cancel}[op]
+                return {"ok":True,"data":method()}
             if op=="thumbnail":
                 # Snapshot the project under the main lock; expensive Pillow
                 # decoding must not block chapter, settings or preview RPCs.
@@ -124,19 +189,39 @@ class Bridge:
             with self.lock:
                 return {"ok":True,"data":self._do(op,data or {})}
         except Exception as e:
+            if op=="boot":startup_log("boot error: "+repr(e))
             return {"ok":False,"error":str(e)}
     def _do(self,op,d):
         if op=="boot":
+            startup_log("boot RPC received")
+            # Do not stat SDK paths (which may be offline network drives),
+            # import Pillow, initialize the updater or make network requests.
+            config=self._config()
             self.frontend_ready=True
-            if self.sdk and not Path(self.sdk).is_file():self.sdk=""
-            return self._config()
+            startup_log("boot RPC completed")
+            return config
         if op=="config":return self._config()
-        if op=="preview_info":return self._preview_info()
         if op=="layout":
             self.layout=self._clean_layout(d.get("layout"));self._persist();return self.layout
         if op=="close":return self._close()
+        if op=="update_preferences":
+            if "repository" in d:raise ValueError("更新仓库已内置，不支持修改")
+            check=d.get("autoCheck",self.auto_check_updates)
+            download=d.get("autoDownload",self.auto_download_updates)
+            if type(check) is not bool or type(download) is not bool:raise ValueError("更新设置无效")
+            self.auto_check_updates=check;self.auto_download_updates=download
+            self._persist()
+            return self._config()
+        if op=="update_page":
+            import webbrowser
+            webbrowser.open("https://github.com/"+self._update_repository()+"/releases")
+            return True
+        if op=="update_install":
+            if self.job and self.job["process"].poll() is None:raise ValueError("请先结束正在运行的 SDK 任务")
+            self._get_updater().install()
+            return self._close()
         if op=="preferences":
-            for key,attr in (("hideNonstory","hide_nonstory"),("liveWrite","live_write"),("guideSeen","guide_seen")):
+            for key,attr in (("hideNonstory","hide_nonstory"),("liveWrite","live_write"),("guideSeen","guide_seen"),("workspaceGuideSeen","workspace_guide_seen")):
                 if key in d:
                     if type(d[key]) is not bool:raise ValueError("设置值无效")
                     setattr(self,attr,d[key])
@@ -230,6 +315,8 @@ class Bridge:
         raise ValueError("未知操作："+str(op))
 
 def main():
+    if len(sys.argv)>1 and sys.argv[1]=="--apply-update":
+        apply_update(sys.argv[2:]);return
     if "--self-test" in sys.argv:
         import unittest
         # A packaged smoke check needs no desktop runtime.
@@ -239,12 +326,13 @@ def main():
         print("RenPy Studio core self-test OK")
         return
     import webview
+    startup_log("creating desktop window")
     api=Bridge()
     # Keep the entire Bridge (especially the native window) private.
     # pywebview recursively inspects public attributes of js_api objects.
     # Explicit function exposure avoids traversing native .NET objects.
     api.window=webview.create_window(
-        "Ren'Py Studio  /  Visual Director  •  Desktop 0.3.7",
+        f"Ren'Py Studio  /  Visual Director  •  Desktop {VERSION}",
         html=page(),
         width=1440,
         height=960,
@@ -260,16 +348,18 @@ def main():
 
     # Preserve the existing JS contract: window.pywebview.api.dispatch(...)
     api.window.expose(dispatch)
+    startup_log("dispatch exposed; starting WebView")
     api.window.events.closing += api.request_close
     webview.start(gui="edgechromium" if sys.platform=="win32" else None,debug=False)
 
 if __name__=="__main__":
     try:main()
-    except Exception:
+    except Exception as e:
         DATA.mkdir(parents=True,exist_ok=True)
         (DATA/"startup-error.log").write_text(traceback.format_exc(),encoding="utf-8")
         if sys.platform=="win32":
             import ctypes
-            ctypes.windll.user32.MessageBoxW(None,"启动失败，请查看 "+str(DATA/"startup-error.log"),"Ren'Py Studio",0x10)
+            message=(str(e)+"\n\n" if isinstance(e,FrontendVersionError) else "")+"启动失败，请查看 "+str(DATA/"startup-error.log")
+            ctypes.windll.user32.MessageBoxW(None,message,"Ren'Py Studio",0x10)
         else:raise
         sys.exit(1)

@@ -41,7 +41,7 @@ label other:
     hide alice with Dissolve(0.1)
 """
     script.write_bytes(source.encode("utf-8"))
-    bridge=Bridge();bridge._dialog=lambda kind,**kw:str(root) if kind=="FOLDER" else None
+    bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge._dialog=lambda kind,**kw:str(root) if kind=="FOLDER" else None
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=shutil.which("chromium"),headless=True,args=["--no-sandbox"])
         page=browser.new_page(viewport={"width":1500,"height":1050});page.set_default_timeout(10000)
@@ -49,16 +49,7 @@ label other:
         page.expose_function("pythonDispatch",lambda op,d:bridge.dispatch(op,d))
         html=html_page().replace("<script>",'<script>window.pywebview={api:{dispatch:(op,d)=>window.pythonDispatch(op,d)}};</script><script>',1)
         page.set_content(html);page.wait_for_function("!busy && booted")
-        assert page.locator("#welcomeGuide").is_visible()
-        assert "1 / 4" in page.locator("#guideStep").inner_text()
-        page.locator("#guideNext").click();assert "2 / 4" in page.locator("#guideStep").inner_text()
-        page.locator("#guideBack").click();assert "1 / 4" in page.locator("#guideStep").inner_text()
-        if os.environ.get("GUIDE_SHOT"):page.screenshot(path=os.environ["GUIDE_SHOT"])
-        page.locator("#guideSkip").click();page.wait_for_function("guideSeen && !guidePending")
-        assert page.locator("#welcomeGuide").is_hidden()
-        assert Bridge().dispatch("boot")["data"]["guideSeen"]
-        page.locator("#libraryGuide").click();assert page.locator("#welcomeGuide").is_visible()
-        page.locator("#guideSkip").click();page.wait_for_function("!guidePending")
+        assert not page.locator("#workspaceGuide").is_visible()
         page.locator("#libraryOpen").click();page.wait_for_selector(".dialogue-row.active")
         page.locator("#storyPlayBtn").click()
         page.wait_for_function("storyPreview && !storyPreview.busy && storyPreview.motions.has('alice')")
@@ -128,4 +119,4 @@ label other:
         assert script.read_bytes()==source.encode("utf-8")
         assert not errors,errors
         browser.close()
-        print("PASS: persistent onboarding, click/keyboard advance, ATL continuity, dissolve/show/hide, branch stop, cancellation, no source writes.")
+        print("PASS: click/keyboard advance, ATL continuity, dissolve/show/hide, branch stop, cancellation, no source writes.")

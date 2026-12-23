@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as td:
     (game/"script.rpy").write_text('define e = Character("Test")\nlabel start:\n    scene expression "images/backgrounds/train.png"\n    e "Intro"\n',encoding="utf-8")
     source='label chapter2:\n    scene expression "images/backgrounds/train.png"\n'+''.join(f'    e "Dialogue {i:05d}"\n'+('    pause 0.2\n' if i%20==0 else '') for i in range(10000))
     (game/"script_chapter2.rpy").write_text(source,encoding="utf-8")
-    bridge=Bridge();bridge.live_write=False;bridge._dialog=lambda kind,**kw:str(project) if kind=="FOLDER" else None
+    bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge.live_write=False;bridge._dialog=lambda kind,**kw:str(project) if kind=="FOLDER" else None
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=shutil.which("chromium"),headless=True,args=["--no-sandbox"])
         page=browser.new_page(viewport={"width":1680,"height":960});page.set_default_timeout(8000)
@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as td:
         page.expose_function("pythonDispatch",dispatch)
         html=html_page().replace("<script>",'<script>window.pywebview={api:{dispatch:(op,d)=>window.pythonDispatch(op,d)}};</script><script>',1)
         page.set_content(html)
-        page.wait_for_function("!document.body.classList.contains('busy')")
+        page.wait_for_function("booted && !document.body.classList.contains('busy')")
         assert page.locator("#library").is_visible()
         assert bridge.project is None
         page.locator("#libraryOpen").click()
@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as td:
             page.locator("#toast").evaluate("e=>e.classList.add('hidden')")
             page.screenshot(path=os.environ["STUDIO_LIBRARY_SCREENSHOT"])
         # Simulate a new process and reload the frontend.
-        bridge=Bridge();bridge.live_write=False
+        bridge=Bridge();bridge.auto_check_updates=False;bridge.workspace_guide_seen=True;bridge.live_write=False
         page.close()
         page=browser.new_page(viewport={"width":1680,"height":960});page.set_default_timeout(8000)
         page.on("pageerror",lambda e:errors.append(str(e)));page.on("dialog",lambda d:d.accept())

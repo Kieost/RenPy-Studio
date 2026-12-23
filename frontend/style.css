@@ -1,3 +1,4 @@
+/* studio-ui-revision: 0.3.12 */
 
 :root{color-scheme:dark;--bg:#11151d;--panel:#181e29;--panel2:#1e2633;--line:#2b3545;--muted:#8c9bb0;--text:#e8edf5;--accent:#a6b9ff;--accent2:#7c94f4;--green:#80cdb3;--gold:#e4bc83;--radius:9px;font-family:Inter,"Microsoft YaHei","PingFang SC",system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-size:13px}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.38;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button{border:1px solid var(--line);background:var(--panel2);border-radius:7px;padding:8px 11px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,border-color .15s}button:hover:not(:disabled){background:#303d50;border-color:#52617a}button.primary{background:#a6b9ff;color:#17223e;border-color:#a6b9ff;font-weight:700}button.primary:hover:not(:disabled){background:#c3ceff}button.ghost{background:transparent;border-color:transparent}button.icon{padding:7px;min-width:31px}button.small{padding:5px 8px;font-size:12px}svg.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -346,19 +347,6 @@ body.effect-dragging .event-cell.effect-drop-no{outline:1px dashed #d68b8b;outli
 #addBtn.hidden{display:none!important}
 
 /* v0.3.7: first-run guide and opt-in story rehearsal. */
-.welcome-guide{margin:-18px 0 30px;padding:20px 22px;border:1px solid #435674;border-radius:12px;background:linear-gradient(120deg,#24334a,#1b2534);box-shadow:0 8px 28px #0002}
-.guide-top,.guide-bottom{display:flex;align-items:center;gap:8px}
-.guide-top{justify-content:space-between}
-.guide-eyebrow{font-size:10px;letter-spacing:.12em;color:#b6c8e8;font-weight:650}
-.guide-main{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);align-items:center;gap:24px;padding:14px 0 18px}
-.guide-art{width:100%;max-width:220px;aspect-ratio:3/2}
-.guide-step{font-size:11px;color:#a6b9ff;margin-bottom:6px}
-.guide-copy h2{font-size:21px;margin:0 0 9px}
-.guide-copy p{font-size:13px;color:#d4deee;line-height:1.65;margin:0 0 10px}
-.guide-tip{font-size:12px;line-height:1.6;color:#a9d8c7}
-.guide-bottom{border-top:1px solid #43516a;padding-top:12px;flex-wrap:wrap}
-.guide-progress{display:flex;gap:5px}.guide-progress span{width:22px;height:4px;border-radius:3px;background:#44536a}.guide-progress span.done{background:#a6b9ff}
-@media(max-width:600px){.guide-main{grid-template-columns:1fr;gap:8px}.guide-art{max-width:150px}.welcome-guide{padding:14px}}
 .story-clickable{cursor:pointer}
 .story-clickable:focus-visible{outline:2px solid #a6b9ff;outline-offset:2px}
 .story-busy{cursor:progress}
@@ -370,3 +358,57 @@ body.effect-dragging .event-cell.effect-drop-no{outline:1px dashed #d68b8b;outli
 .stage-controls{flex-wrap:wrap}
 
 .library-top{justify-content:flex-start;gap:8px}.library-top #libraryGuide{margin-left:auto}
+
+/* v0.3.8: a true workspace spotlight, without reparenting real controls. */
+#workspaceGuide[open]{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden;animation:none!important;transform:none!important}
+#workspaceGuide::backdrop{background:transparent;backdrop-filter:none;animation:none!important}
+#guideShade{position:absolute;inset:0;background:rgba(7,12,21,.73);pointer-events:none}
+#guideSpotlight{position:absolute;box-sizing:border-box;border:2px solid #a6b9ff;border-radius:9px;box-shadow:0 0 0 200vmax rgba(7,12,21,.73),0 0 0 5px #a6b9ff22,0 0 22px #a6b9ff55;pointer-events:none}
+#guideShade[hidden],#guideSpotlight[hidden]{display:none!important}
+.guide-card{position:absolute;z-index:1;box-sizing:border-box;max-height:calc(100vh - 24px);overflow:auto;background:#202b3d;color:#e9effa;border:1px solid #748bb6;border-radius:12px;box-shadow:0 16px 46px #0008;padding:17px 18px 15px;overscroll-behavior:contain}
+.guide-top,.guide-bottom{display:flex;align-items:center;gap:8px}
+.guide-top{justify-content:space-between;margin-bottom:12px}
+.guide-eyebrow{font-size:10px;letter-spacing:.07em;color:#b7c8ed;font-weight:700}
+.guide-progress-track{height:3px;border-radius:3px;background:#3b4b64;overflow:hidden;margin-bottom:12px}
+#guideProgress{height:100%;background:#a6b9ff;border-radius:3px;transition:width 150ms ease}
+.guide-step{font-size:11px;color:#a6b9ff;font-variant-numeric:tabular-nums;margin-bottom:6px}
+.guide-card h2{font-size:18px;line-height:1.4;margin:0 0 9px;color:#f1f5ff}
+.guide-card p{font-size:13px;line-height:1.7;color:#d6e1f3;margin:0 0 11px}
+.guide-tip{font-size:12px;line-height:1.65;color:#b2dfcd;border-left:2px solid #7bb7a1;padding-left:9px;margin-bottom:14px}
+.guide-bottom{padding-top:12px;border-top:1px solid #43516a}
+#guideNext{padding:8px 14px;white-space:nowrap}
+#guideSkip{white-space:nowrap;color:#b8c7de}
+@media(prefers-reduced-motion:reduce){#guideProgress{transition:none}}
+
+/* Software update center */
+#updateDialog{width:min(610px,92vw)}
+.update-body{max-height:65vh;overflow:auto}
+.update-versions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.update-versions>div{background:#111a28;border:1px solid var(--line);border-radius:9px;padding:13px 15px;display:flex;flex-direction:column;gap:6px}
+.update-versions small{color:var(--muted);font-size:11px}
+.update-versions strong{font-size:22px;font-variant-numeric:tabular-nums}
+.update-state{display:flex;flex-direction:column;gap:5px;margin:0 0 14px;color:#c5d4ff;font-size:14px;font-weight:650}
+.update-state small{color:var(--muted);font-weight:400;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+#updateProgressArea{display:flex;flex-direction:column;gap:7px;margin-bottom:14px}
+#updateProgress{width:100%;height:8px;accent-color:#a6b9ff}
+#updateProgressText{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+#updateNotesArea{margin-bottom:16px}
+#updateNotes{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;padding:12px;background:#121b29;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:12px;line-height:1.7;color:#cbd7eb}
+.update-channel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin:8px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.update-channel>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.update-channel small{font-size:11px;color:var(--muted)}
+.update-channel strong{font-size:13px;overflow-wrap:anywhere}
+.update-channel>span{color:var(--muted);flex-shrink:0}
+.update-settings{margin:0}
+.update-footer{flex-wrap:wrap}
+.update-available{border-color:#8099db!important;color:#c8d6ff!important}
+
+.library-top #libraryUpdateBtn{margin-left:auto}.library-top #libraryGuide{margin-left:0}
+
+/* Startup recovery is visible even when the bridge has not connected. */
+#startupPanel{padding:24px;min-height:112px}
+#startupPanel p{margin:7px 0 0;color:var(--muted);overflow-wrap:anywhere}
+#startupPanel.startup-error{border-color:#9b7772}
+#startupPanel.startup-error strong{color:#f0b7a9}
+.startup-actions{display:flex;justify-content:center;gap:8px;margin-top:14px}
+#startupReport{width:100%;min-height:110px;margin-top:12px;text-align:left;resize:vertical}

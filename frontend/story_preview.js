@@ -1,3 +1,4 @@
+/* studio-ui-revision: 0.3.12 */
 /* Click-through scene rehearsal. This is a literal, read-only simulation,
    not a Ren'Py interpreter. The selected dialogue remains the editing cursor. */
 let storyPreview=null,storySelecting=false;

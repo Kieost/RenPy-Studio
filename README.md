@@ -1,11 +1,155 @@
-# Ren'Py Studio Desktop v0.3.7
+# Ren'Py Studio Desktop v0.3.12
 
 Windows 10/11 x64 独立桌面版原型。使用 Python 3.10.1–3.13（64 位，推荐 3.12）、pywebview、Edge WebView2 与 PyInstaller。
 HTML/CSS/JS 仅作为程序内部的界面资源；不是浏览器版，也不需要启动 Web 服务器。
 
-## v0.3.7：首次引导与点击式剧情播放
+## v0.3.12：内置官方更新渠道
 
-- 首次进入工程库显示四步新手引导：导入工程、对话轨道、剧情播放、
+- 源码运行版、本地构建版和 GitHub Actions 构建版统一使用官方仓库
+  `Kieost/RenPy-Studio`，地址在 `updater.py` 的 `OFFICIAL_REPOSITORY` 常量中。
+  更新中心只读显示官方发布仓库，不再提供仓库输入框或保存按钮。
+- 旧 `settings.json` 中的 `updateRepository` 与旧 `update_repository.json`
+  不再参与更新渠道选择；正常保存设置时移除旧仓库设置。
+  不清空工程记录、SDK、引导状态或自动检查/下载开关。
+- 启动时默认后台检查官方正式 Release，保留手动检查、发布页面、
+  更新日志、校验下载和确认重启安装。自动下载仍默认关闭；
+  只有 Windows EXE 版可自动替换程序，源码版需手动升级。
+- GitHub Actions 不再动态注入仓库配置。正式标签构建校验版本号和
+  官方仓库，避免误发布到其他更新渠道。
+- 验证：54 项 Python 单元测试通过，包括忽略旧仓库配置、拒绝
+  仓库修改 RPC、检查/下载/发布页面 URL 验证；更新中心、启动恢复、
+  工程内引导界面测试通过。使用模拟 GitHub Release，未实际访问
+  官方发布仓库或在 Windows EXE 环境执行安装。
+
+## v0.3.11：完整覆盖升级与前端版本一致性修复（历史版本）
+
+已复现 v0.3.10 用户启动诊断中的两个错误：
+`Cannot set properties of null (setting 'onclick')` 与
+`Cannot read properties of null (reading 'classList')`。
+将 v0.3.7 的 `frontend/onboarding.js` 与 v0.3.10 界面组合时，
+第 2627 行正是对已移除的 `guideDemo` 按钮绑定 onclick；
+旧 `applyGuideConfig` 随后访问已移除的 `welcomeGuide`。
+旧版引导脚本残留会导致启动失败，即使 Python 接口已经连接。
+
+- 本次提供完整覆盖升级包，不再只包含相邻版本的差异文件。
+  包含全部 Python 程序、前端 HTML/CSS/JS、内置演示、构建文件和测试。
+  可直接覆盖旧软件目录；保留 `%LOCALAPPDATA%/RenPyStudio/settings.json`、
+  虚拟环境及游戏工程。旧仓库配置自 v0.3.12 起不再生效。
+- `studio.py` 在组装页面前检查全部 10 个前端资源的版本标记。
+  缺失或版本不一致时明确列出文件名，并记录启动日志，不再运行混合版本的界面。
+  标记不是内容哈希，正常编辑源码及 Windows CRLF 换行不受限制。
+  若未来修改不兼容的界面结构，需同步更新 `FRONTEND_REVISION`
+  与所有前端文件开头的 `studio-ui-revision` 标记。
+- 保留 v0.3.10 的启动超时、重试、后台更新与诊断功能；
+  诊断新增缺失元素 ID、错误堆栈，并合并重复错误。
+  修正原生窗口标题的版本号，使其与 `VERSION` 一致。
+- 验证：复现真实旧引导脚本混用错误；53 项 Python 单元测试通过，
+  含旧引导版本检测、缺失文件检测和 CRLF 兼容；启动恢复、
+  工程内引导、更新中心界面测试通过。未在用户 Windows 实机验证。
+
+## v0.3.10：启动连接与工程库卡住修复（历史版本）
+
+针对 v0.3.9 窗口显示「正在读取本地配置…」但无法操作的反馈：
+
+- 启动脚本移到所有界面模块加载之后。仅在 Python `dispatch` 接口可调用时
+  开始读取配置；兼容接口延迟注入、提前触发或漏掉 pywebviewready 事件。
+- 等待接口最多 10 秒；读取配置单次最多 8 秒，失败自动重试一次。
+  不再永久占用 busy 状态。失败时工程库显示「重试连接」和「复制诊断」。
+  只有成功应用配置才标记 booted；未连接时不会用默认值覆盖用户设置。
+- 更新模块与核心编辑器使用独立脚本边界。核心配置先加载；
+  更新检查、更新助手初始化、Pillow 检测在后台独立执行。
+  启动时不检查 SDK 文件是否存在（避免离线磁盘或网络路径阻塞），
+  实际运行 SDK 时仍检查路径。更新状态及图片检测不持有工程锁。
+- 兼容旧设置中异常的最近工程名称和打开时间；不清空最近工程、
+  不删除 settings.json、不改游戏文件。空工程库可直接关闭程序。
+- 本机诊断日志：`%LOCALAPPDATA%/RenPyStudio/startup-diagnostics.log`。
+  若仍失败，请复制工程库启动诊断，并附上该日志。
+- 验证：52 项 Python 单元测试、7 项 Chromium + Python Bridge 界面测试
+  通过，包含延迟注入、首个请求挂起、持续超时、手动重试、更新模块异常、
+  基础编辑、更新中心、新手引导、稳定立绘、剧情播放和拖动定位。
+  故障注入测试模拟了相同卡住表现，尚不能确认用户 Windows 实机的具体触发原因。
+  未在真实 Windows WebView2 / EXE 环境验证。
+
+## v0.3.9：GitHub Releases 软件更新（历史版本）
+
+不需要自建更新服务器。工程库右上角「检查更新」和工程内「设置 → 软件更新」均可打开更新中心。
+
+- 启动时后台检查正式版本（默认开启）；可手动检查、查看版本号与更新日志。
+- Windows 单文件 EXE 版支持后台下载、进度、取消、SHA-256 校验、确认后重启安装。
+  自动下载默认关闭，可自行开启；无论是否自动下载，都不会未经确认退出软件。
+- 安装前保存工作区及待保存修改；如果保存失败或 SDK 任务正在运行，则阻止安装。
+  由旧版 EXE 的独立更新助手等待主进程退出，备份旧 EXE 后原子替换。
+  若替换失败，保留原程序；若新进程无法启动，尝试恢复旧版。
+  旧版备份文件位于软件 EXE 同目录，后缀为 `.exe.bak`。
+  需要手动恢复时，先退出软件，将备份复制并重命名为原 EXE 名称。
+- 源码 / run.bat 模式支持检查版本、查看日志和打开 Release 页面；
+  不自动覆盖源码目录或 Python 环境。请手动下载新源码或升级补丁。
+- 仅支持 GitHub 公开仓库的正式 Release，版本标签为 `vX.Y.Z`。
+  更新资产必须名为 `RenPyStudio.exe`，且 GitHub API 提供有效 SHA-256 digest。
+  校验缺失、下载不完整、哈希不一致或非 HTTPS 地址时拒绝自动安装。
+  SHA-256 校验的是文件完整性，不代替发布者身份认证或 Authenticode 签名；
+  无需 GitHub Token，不上传工程内容。
+- 自 v0.3.12 起，固定使用官方仓库 `Kieost/RenPy-Studio`，无需用户配置。
+- 需保证软件 EXE 所在目录可写，建议使用普通用户可写目录。
+  不申请管理员权限，不替换游戏文件或 Ren'Py SDK。
+  旧的临时下载目录在后续下载时清理（超过七天）。
+
+### 发布者：如何用 GitHub 自动发布更新
+
+1. 创建公开 GitHub 仓库，把完整源码包内文件上传（包括 `.github/workflows/build-windows.yml`）。
+2. 确认 `studio.py` 的 `VERSION` 与发布标签一致。当前版本为 `0.3.12`。
+3. 提交并推送代码，再创建并推送标签：
+
+```bash
+git add .
+git commit -m "Release v0.3.12"
+git push
+git tag v0.3.12
+git push origin v0.3.12
+```
+
+如果已经提交，不需要重复提交。若标签已存在，请不要覆盖已发布版本；
+下次发布时使用更高版本号。未来版本应同步修改 `studio.py` 中的 `VERSION` 和 `FRONTEND_REVISION`、
+全部前端文件的 `studio-ui-revision` 标记及版本显示、
+`tests/test_desktop_bridge.py` 的版本断言，再推送对应的新标签。
+
+4. GitHub Actions 的 **Build Windows Desktop** 会运行单元测试、构建
+   `RenPyStudio.exe`，上传 Actions Artifact，并为版本标签创建正式 Release，
+   将同名 EXE 上传到 Releases。手动运行 workflow_dispatch 只构建 Artifact。
+   如果已创建同名 Release，工作流会尝试上传资产；不会覆盖已存在的同名资产。
+   若仓库权限限制自动发布，检查 Actions 日志和仓库 Workflow permissions。
+5. 在 Releases 页面确认新版是正式发布（不是 Draft 或 Pre-release），
+   且包含 `RenPyStudio.exe`。用户的旧版 EXE 就能通过 GitHub API 发现更新。
+   第一次需要用户手动升级到含更新功能的 v0.3.9 或更高版本。
+   仅上传源码或 Actions Artifact 不会被更新中心当作可安装的 Release 资产。
+
+验证：49 项 Python 单元测试通过（含版本比较、仓库/地址校验、哈希、
+下载取消、原子替换、备份、启动失败回滚、设置持久化）；更新中心、
+基础编辑与工程内新手引导三项 Chromium + Python Bridge 集成测试通过。
+更新测试使用模拟 GitHub Release 和模拟 EXE，未在真实 GitHub 仓库、
+Windows WebView2、PyInstaller Windows 单文件更新助手上实机验证。
+没有预编译 EXE，须通过 Windows 构建或 GitHub Actions 生成。
+
+## v0.3.8：工程内聚光灯新手引导（历史版本）
+
+- 首次打开真实工程或演示工程后，在实际编辑界面启动 18 步引导。
+  工程库不再显示旧的图文轮播。当前功能区域保持明亮并带高亮边框，
+  其余界面变暗，旁边显示功能用途与操作提示。
+- 点击「我了解了」进入下一步，支持上一步、随时跳过和 Esc 结束。
+  引导自动滚动到检查器中的对应按钮，并随窗口大小重新定位。
+  引导使用透明模态层，防止误点真实按钮而写入游戏文件。
+- 完成或跳过后在本机记录 workspaceGuideSeen。旧版图文引导的
+  guideSeen 不会阻止首次显示新版引导。可通过工程内右上角问号
+  →「重新开始新手引导」重看，无需返回工程库。
+- 引导不修改 RPY、演出、对话选择或撤销记录；其他编辑及剧情播放
+  功能保持 v0.3.7 行为。继续包含此前 Windows 构建修复。
+- 验证：41 项 Python 单元测试通过；新版引导及 6 项相关 Chromium
+  + Python Bridge 界面回归测试通过（拖动测试并行时有一次失败，
+  单独复测通过）。未在 Windows WebView2 实机测试。
+
+## v0.3.7：首次引导与点击式剧情播放（历史版本）
+
+- 当时首次进入工程库显示四步新手引导（v0.3.8 已替换）：导入工程、对话轨道、剧情播放、
   实时写入与撤销。可跳过、逐步完成或打开独立演示工程。完成状态
   保存在本机 settings.json；工程库右上角的问号可重新打开。
 - 场景预览新增「剧情播放」：从当前对话重播该句前置演出，然后
@@ -458,7 +602,7 @@ py -3.12 -m venv .venv
 ```bash
 git init
 git add .
-git commit -m "Release v0.3.7"
+git commit -m "Release v0.3.12"
 git branch -M main
 git remote add origin https://github.com/YOUR_NAME/YOUR_REPO.git
 git push -u origin main
@@ -505,12 +649,14 @@ frontend/
   style.css             深色工作区设计
   ui.js                 对话轨道、素材库、场景预览与事件表单
   story_preview.js      点击式剧情播放、转场与 ATL 近似动画
-  onboarding.js         首次使用引导与本机完成状态
+  onboarding.js         工程内聚光灯教学与本机完成状态
+  updates.js            软件更新中心
   desktop.js            Python RPC、实时写入、保存、导出、SDK 操作
   screen_preview.js     静态游戏界面和工程对话框渲染
 demo/game/              原创演示脚本与素材
 tests/test_core.py      Python 单元测试
 tests/ui_smoke.py       可选 Chromium 集成测试
+updater.py              GitHub 更新、校验与独立安装助手
 RenPyStudio.spec        Windows 单文件 EXE 构建配置
 setup.bat / run.bat / build.bat
 .github/workflows/build-windows.yml
